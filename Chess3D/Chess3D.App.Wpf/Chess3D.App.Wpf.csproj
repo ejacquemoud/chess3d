@@ -81,4 +81,30 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <!-- Après chaque publication Release, copie l'application dans « Bureau\Apps\Chess 3D »
+       (comme Publish-Apps.ps1 du dépôt dotnet-tools) : tout le dossier publié hors .pdb, les
+       sous-dossiers (Assets, Engines) remplaçant intégralement les anciens.
+       Désactivable avec -p:CopyToDesktopApps=false. -->
+  <PropertyGroup>
+    <CopyToDesktopApps Condition="'$(CopyToDesktopApps)' == ''">true</CopyToDesktopApps>
+    <DesktopAppsDir>$([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.DesktopDirectory)), 'Apps', 'Chess 3D'))</DesktopAppsDir>
+  </PropertyGroup>
+
+  <Target Name="CopyPublishToDesktopApps" AfterTargets="Publish"
+          Condition="'$(CopyToDesktopApps)' == 'true' and '$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <_PublishDirFull>$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_PublishDirFull>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DesktopAppFiles Include="$(_PublishDirFull)**\*" Exclude="$(_PublishDirFull)**\*.pdb" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(DesktopAppsDir)\Assets;$(DesktopAppsDir)\Engines" />
+    <Copy SourceFiles="@(_DesktopAppFiles)"
+          DestinationFiles="@(_DesktopAppFiles->'$(DesktopAppsDir)\%(RecursiveDir)%(Filename)%(Extension)')"
+          Retries="2" RetryDelayMilliseconds="500"
+          ContinueOnError="false" />
+    <Message Importance="high" Text="Chess3D $(Version) copié dans $(DesktopAppsDir)" />
+  </Target>
 </Project>
