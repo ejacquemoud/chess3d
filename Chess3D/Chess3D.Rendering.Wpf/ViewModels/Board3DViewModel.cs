@@ -26,7 +26,14 @@ public sealed class Board3DViewModel
     private bool _isAnimatingMove;
     private IReadOnlyList<Move>? _cachedLegalMoves;
 
+    // Incrémenté à chaque ResetBoard : une animation lancée sur une ancienne partie
+    // ne doit pas appliquer son coup (ni rappeler l'appelant) sur la nouvelle.
+    private int _boardGeneration;
+
     public PieceVisual? SelectedPiece { get; private set; }
+
+    /// <summary>Vrai pendant l'animation d'un coup (les clics doivent alors être ignorés).</summary>
+    public bool IsAnimatingMove => _isAnimatingMove;
     public List<(int file, int rank)> CurrentMoves { get; } = new();
 
     private const double TileSize = 1.0;
@@ -68,9 +75,11 @@ public sealed class Board3DViewModel
         {
             for (int file = 0; file < 8; file++)
             {
-                double x = (file - 3.5) * TileSize;
-                double z = (rank - 3.5) * TileSize;
-                bool isLight = ((file + rank) % 2 == 0);
+                var center = GetSquareCenter(file, rank);
+                double x = center.X * TileSize;
+                double z = center.Z * TileSize;
+                // a1 (file 0, rank 0) est une case sombre.
+                bool isLight = ((file + rank) % 2 != 0);
 
                 group.Children.Add(CreateBox(
                     new Point3D(x, BoardTopY + TileHeight / 2.0, z),
@@ -197,7 +206,8 @@ public sealed class Board3DViewModel
 
     public bool TryGetSquareFromHit(Point3D hitPoint, out int file, out int rank)
     {
-        file = (int)Math.Floor(hitPoint.X + 4.0);
+        // Inverse de GetSquareCenter : l'axe X est orienté de la colonne h vers la colonne a.
+        file = (int)Math.Floor(4.0 - hitPoint.X);
         rank = (int)Math.Floor(hitPoint.Z + 4.0);
 
         if (file < 0 || file > 7 || rank < 0 || rank > 7)
@@ -271,7 +281,10 @@ public sealed class Board3DViewModel
 
     private Point3D GetSquareCenter(int file, int rank)
     {
-        double x = file - 3.5;
+        // Repère WPF main droite : vue côté Blancs (caméra en Z négatif regardant vers +Z),
+        // la droite de l'écran correspond à -X. La colonne a doit donc être en +X pour
+        // apparaître à gauche, comme sur un vrai échiquier.
+        double x = 3.5 - file;
         double z = rank - 3.5;
         double y = BoardTopY + TileHeight;
         return new Point3D(x, y, z);
@@ -668,6 +681,9 @@ public sealed class Board3DViewModel
     }
 
     public bool TryAnimateMoveSelectedPieceTo(int file, int rank, Action? onCompleted)
+        => TryAnimateMove(file, rank, CorePieceType.None, onCompleted);
+
+    private bool TryAnimateMove(int file, int rank, CorePieceType promotion, Action? onCompleted)
     {
         if (SelectedPiece == null || _isAnimatingMove)
             return false;
@@ -679,23 +695,31 @@ public sealed class Board3DViewModel
         var selectedMove = moves.FirstOrDefault(m =>
             m.To.File == file &&
             m.To.Rank == rank &&
-            m.Promotion == CorePieceType.None);
+            m.Promotion == promotion);
 
         if (selectedMove == null)
             return false;
 
         var piece = SelectedPiece;
         var capturedPiece = GetCapturedPieceVisualForMove(piece, from, to);
+        int generation = _boardGeneration;
 
         ClearHighlights();
         _isAnimatingMove = true;
 
         void StartMoveAnimation()
         {
+            if (generation != _boardGeneration)
+                return;
+
             TryAnimateCastlingRook(piece, from, to);
 
             AnimatePieceToSquare(piece, from.File, from.Rank, file, rank, () =>
             {
+                // Partie réinitialisée pendant l'animation : ce coup appartient à l'ancienne partie.
+                if (generation != _boardGeneration)
+                    return;
+
                 _boardState.MakeMove(selectedMove);
                 ApplyPostMoveVisualState(piece, selectedMove);
                 SelectedPiece = null;
@@ -717,53 +741,7 @@ public sealed class Board3DViewModel
     }
 
     public bool TryAnimateMoveSelectedPieceTo(int file, int rank, CorePieceType promotion, Action? onCompleted)
-    {
-        if (SelectedPiece == null || _isAnimatingMove)
-            return false;
-
-        var from = new Square(SelectedPiece.File, SelectedPiece.Rank);
-        var to = new Square(file, rank);
-        var moves = GetOrComputeLegalMoves();
-
-        var selectedMove = moves.FirstOrDefault(m =>
-            m.To.File == file &&
-            m.To.Rank == rank &&
-            m.Promotion == promotion);
-
-        if (selectedMove == null)
-            return false;
-
-        var piece = SelectedPiece;
-        var capturedPiece = GetCapturedPieceVisualForMove(piece, from, to);
-
-        ClearHighlights();
-        _isAnimatingMove = true;
-
-        void StartMoveAnimation()
-        {
-            TryAnimateCastlingRook(piece, from, to);
-
-            AnimatePieceToSquare(piece, from.File, from.Rank, file, rank, () =>
-            {
-                _boardState.MakeMove(selectedMove);
-                ApplyPostMoveVisualState(piece, selectedMove);
-                SelectedPiece = null;
-                _isAnimatingMove = false;
-                onCompleted?.Invoke();
-            });
-        }
-
-        if (capturedPiece != null)
-        {
-            FadeOutPiece(capturedPiece, 120, StartMoveAnimation);
-        }
-        else
-        {
-            StartMoveAnimation();
-        }
-
-        return true;
-    }
+        => TryAnimateMove(file, rank, promotion, onCompleted);
 
     public bool RequiresPromotion(int file, int rank)
     {
@@ -843,6 +821,7 @@ public sealed class Board3DViewModel
         if (newState == null)
             throw new ArgumentNullException(nameof(newState));
 
+        _boardGeneration++;
         _isAnimatingMove = false;
 
         ClearHighlights();

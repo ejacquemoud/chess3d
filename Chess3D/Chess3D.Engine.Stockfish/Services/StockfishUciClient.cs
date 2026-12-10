@@ -4,12 +4,25 @@ using Chess3D.Core.Models;
 
 namespace Chess3D.Engine.Stockfish.Services
 {
-    public sealed class StockfishUciClient : IChessEngine, IAsyncDisposable
+    /// <summary>
+    /// Client UCI minimal pour Stockfish.
+    /// </summary>
+    /// <remarks>
+    /// Les commandes sont sérialisées : une seule conversation avec le moteur à la fois, sinon deux
+    /// lectures concurrentes de stdout lèveraient « The stream is currently in use ».
+    /// Une recherche annulée n'abandonne pas sa lecture : elle envoie « stop » et lit jusqu'au
+    /// « bestmove » pour laisser le flux propre à la commande suivante.
+    /// </remarks>
+    public sealed class StockfishUciClient : IChessEngine, IAsyncDisposable, IDisposable
     {
         private readonly string _enginePath;
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly object _writeLock = new();
+
         private Process? _process;
         private StreamWriter? _input;
         private StreamReader? _output;
+        private bool _disposed;
 
         public StockfishUciClient(string enginePath)
         {
@@ -19,88 +32,126 @@ namespace Chess3D.Engine.Stockfish.Services
         public async Task InitializeAsync(CancellationToken cancellationToken = default)
         {
             if (!File.Exists(_enginePath))
-                throw new FileNotFoundException("Ex�cutable Stockfish introuvable.", _enginePath);
+                throw new FileNotFoundException("Exécutable Stockfish introuvable.", _enginePath);
 
-            _process = new Process
+            await _gate.WaitAsync(cancellationToken);
+            try
             {
-                StartInfo = new ProcessStartInfo
+                _process = new Process
                 {
-                    FileName = _enginePath,
-                    UseShellExecute = false,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                }
-            };
+                    StartInfo = new ProcessStartInfo
+                    {
+                        FileName = _enginePath,
+                        UseShellExecute = false,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    }
+                };
 
-            _process.Start();
+                _process.Start();
 
-            _input = _process.StandardInput;
-            _output = _process.StandardOutput;
+                _input = _process.StandardInput;
+                _output = _process.StandardOutput;
 
-            await SendAsync("uci");
-            await WaitForAsync("uciok", cancellationToken);
+                Send("uci");
+                await WaitForAsync("uciok");
 
-            await SendAsync("isready");
-            await WaitForAsync("readyok", cancellationToken);
+                Send("isready");
+                await WaitForAsync("readyok");
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         public async Task NewGameAsync(CancellationToken cancellationToken = default)
         {
-            await SendAsync("ucinewgame");
-            await SendAsync("isready");
-            await WaitForAsync("readyok", cancellationToken);
+            // Attend qu'une éventuelle recherche (arrêtée par « stop ») ait rendu la main.
+            await _gate.WaitAsync(cancellationToken);
+            try
+            {
+                Send("ucinewgame");
+                Send("isready");
+                await WaitForAsync("readyok");
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         public async Task<Move> GetBestMoveAsync(string fen, int level, CancellationToken cancellationToken = default)
         {
-            if (_output is null)
-                throw new InvalidOperationException("Le moteur n'est pas initialis�.");
-
-            await SendAsync($"position fen {fen}");
-            var moveTimeMs = MapLevel(level);
-            await SendAsync($"go movetime {moveTimeMs}");
-
-            while (!cancellationToken.IsCancellationRequested)
+            await _gate.WaitAsync(cancellationToken);
+            try
             {
-                var line = await _output!.ReadLineAsync(cancellationToken);
-                if (line is null)
-                    throw new EndOfStreamException("Stockfish s'est terminé de façon inattendue.");
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                if (line.StartsWith("bestmove ", StringComparison.OrdinalIgnoreCase))
+                Send($"position fen {fen}");
+                Send($"go movetime {MapLevel(level)}");
+
+                // Annulation : on demande au moteur de conclure, sans abandonner la lecture en cours.
+                using var registration = cancellationToken.Register(TrySendStop);
+
+                while (true)
                 {
+                    var line = await ReadLineAsync();
+                    if (!line.StartsWith("bestmove ", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 2 || parts[1] == "(none)")
+                        throw new InvalidOperationException("Stockfish n'a trouvé aucun coup légal.");
+
                     return Move.FromUci(parts[1]);
                 }
             }
-
-            throw new OperationCanceledException();
-        }
-
-        private async Task SendAsync(string command)
-        {
-            if (_input is null)
-                throw new InvalidOperationException("Le moteur n'est pas initialis�.");
-
-            await _input.WriteLineAsync(command);
-            await _input.FlushAsync();
-        }
-
-        private async Task WaitForAsync(string token, CancellationToken cancellationToken)
-        {
-            while (!cancellationToken.IsCancellationRequested)
+            finally
             {
-                var line = await _output!.ReadLineAsync(cancellationToken);
-                if (line is null)
-                    throw new EndOfStreamException("Stockfish s'est terminé de façon inattendue.");
+                _gate.Release();
+            }
+        }
+
+        private void TrySendStop()
+        {
+            try { Send("stop"); }
+            catch { /* moteur déjà arrêté : la lecture en cours le signalera */ }
+        }
+
+        private void Send(string command)
+        {
+            var input = _input ?? throw new InvalidOperationException("Le moteur n'est pas initialisé.");
+
+            // « stop » peut être envoyé depuis le thread qui annule, pendant une recherche.
+            lock (_writeLock)
+            {
+                input.WriteLine(command);
+                input.Flush();
+            }
+        }
+
+        private async Task<string> ReadLineAsync()
+        {
+            var output = _output ?? throw new InvalidOperationException("Le moteur n'est pas initialisé.");
+
+            // Pas de jeton d'annulation ici : une lecture abandonnée laisserait le flux inutilisable.
+            return await output.ReadLineAsync()
+                ?? throw new EndOfStreamException("Stockfish s'est terminé de façon inattendue.");
+        }
+
+        private async Task WaitForAsync(string token)
+        {
+            while (true)
+            {
+                var line = await ReadLineAsync();
                 if (line.Contains(token, StringComparison.OrdinalIgnoreCase))
                     return;
             }
-
-            throw new OperationCanceledException();
         }
 
         private static int MapLevel(int level) => level switch
@@ -118,24 +169,51 @@ namespace Chess3D.Engine.Stockfish.Services
             _ => 500
         };
 
-        public async ValueTask DisposeAsync()
+        /// <summary>
+        /// Arrêt synchrone : utilisable à la fermeture de l'application, quand plus aucune
+        /// continuation asynchrone n'est garantie de s'exécuter.
+        /// </summary>
+        public void Dispose()
         {
-            if (_process is { HasExited: false })
+            if (_disposed)
+                return;
+
+            _disposed = true;
+
+            var process = _process;
+            if (process is null)
+                return;
+
+            try
+            {
+                if (!process.HasExited)
+                {
+                    try { Send("quit"); }
+                    catch { /* flux déjà fermé */ }
+
+                    if (!process.WaitForExit(500))
+                        process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
             {
                 try
                 {
-                    await SendAsync("quit");
-                    if (!_process.WaitForExit(500))
-                        _process.Kill(entireProcessTree: true);
+                    if (!process.HasExited)
+                        process.Kill(entireProcessTree: true);
                 }
-                catch
-                {
-                    if (!_process.HasExited)
-                        _process.Kill(entireProcessTree: true);
-                }
+                catch { /* rien de plus à tenter */ }
             }
+            finally
+            {
+                process.Dispose();
+            }
+        }
 
-            _process?.Dispose();
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
         }
     }
 }

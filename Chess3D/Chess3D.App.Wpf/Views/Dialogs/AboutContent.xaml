@@ -1,0 +1,240 @@
+﻿<UserControl x:Class="Chess3D.App.Wpf.Views.Dialogs.AboutContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Width="440">
+
+    <UserControl.Resources>
+        <!-- Ligne de lien cliquable : icône, titre, sous-titre, flèche -->
+        <Style x:Key="LinkRowStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#08FFFFFF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <!-- Contour de focus affiché seulement à la navigation clavier (pas au focus initial du dialogue). -->
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style>
+                        <Setter Property="Control.Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Border CornerRadius="8" BorderThickness="1" BorderBrush="{StaticResource ChessAccentBrush}" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ChessAccentSoftBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#66C9A84C" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33C9A84C" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LinkIconTileStyle" TargetType="{x:Type Border}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{StaticResource ChessAccentSoftBrush}" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+
+        <Style x:Key="LinkTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="LinkSubtitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,1,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <Style x:Key="ChipStyle" TargetType="{x:Type Border}">
+            <Setter Property="Padding" Value="9,3" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Background" Value="#0FFFFFFF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- ============ En-tête ============ -->
+        <Border CornerRadius="12" Padding="0,28,0,22" ClipToBounds="True">
+            <Border.Background>
+                <RadialGradientBrush Center="0.5,0" GradientOrigin="0.5,0" RadiusX="0.8" RadiusY="1.2">
+                    <GradientStop Offset="0" Color="#40C9A84C" />
+                    <GradientStop Offset="0.6" Color="#0DC9A84C" />
+                    <GradientStop Offset="1" Color="#00C9A84C" />
+                </RadialGradientBrush>
+            </Border.Background>
+
+            <StackPanel HorizontalAlignment="Center">
+                <!-- Logo avec halo doré -->
+                <Border Width="88"
+                        Height="88"
+                        CornerRadius="22"
+                        HorizontalAlignment="Center"
+                        Background="#1A1C20"
+                        BorderBrush="#80C9A84C"
+                        BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="32" ShadowDepth="0" Opacity="0.45" Color="#C9A84C" />
+                    </Border.Effect>
+                    <Border CornerRadius="21" ClipToBounds="True">
+                        <Image x:Name="AppIconImage"
+                               Width="64"
+                               Height="64"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                </Border>
+
+                <TextBlock Text="Chess 3D"
+                           Margin="0,16,0,0"
+                           FontSize="28"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+
+                <TextBlock Text="Les échecs en 3D, contre un ami ou contre Stockfish."
+                           Margin="0,4,0,0"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="6,14,0,0">
+                    <Border Style="{StaticResource ChipStyle}"
+                            Background="{StaticResource ChessAccentSoftBrush}"
+                            BorderBrush="#66C9A84C">
+                        <TextBlock x:Name="VersionText"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource ChessAccentBrush}" />
+                    </Border>
+                    <Border Style="{StaticResource ChipStyle}">
+                        <TextBlock Text="Gratuit · Open source" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Border>
+                    <Border Style="{StaticResource ChipStyle}">
+                        <TextBlock x:Name="RuntimeText" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ============ Description ============ -->
+        <TextBlock Margin="4,18,4,0"
+                   TextWrapping="Wrap"
+                   TextAlignment="Center"
+                   LineHeight="21"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="Plateau et pièces entièrement en 3D, caméra libre, partie à deux sur le même écran ou face à l'ordinateur avec 10 niveaux de difficulté." />
+
+        <!-- ============ Crédits ============ -->
+        <TextBlock Text="CRÉDITS" Style="{StaticResource SectionCaptionStyle}" Margin="0,22,0,8" />
+
+        <Button Style="{StaticResource LinkRowStyle}"
+                Tag="https://github.com/ejacquemoud/chess3d"
+                Click="LinkRow_Click"
+                ToolTip="https://github.com/ejacquemoud/chess3d">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource LinkIconTileStyle}">
+                    <ui:SymbolIcon Symbol="Code24" FontSize="18" Foreground="{StaticResource ChessAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Code source" Style="{StaticResource LinkTitleStyle}" />
+                    <TextBlock Text="github.com/ejacquemoud/chess3d" Style="{StaticResource LinkSubtitleStyle}" />
+                </StackPanel>
+                <ui:SymbolIcon Grid.Column="2" Symbol="Open24" FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+            </Grid>
+        </Button>
+
+        <Button Style="{StaticResource LinkRowStyle}"
+                Tag="https://sketchfab.com/3d-models/realistic-3d-chess-pieces-blender-fbb81d5dc8854f41b6e2db6673daefb3"
+                Click="LinkRow_Click"
+                ToolTip="Sketchfab — Realistic 3D Chess Pieces">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource LinkIconTileStyle}">
+                    <ui:SymbolIcon Symbol="Cube24" FontSize="18" Foreground="{StaticResource ChessAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Modèles 3D" Style="{StaticResource LinkTitleStyle}" />
+                    <TextBlock Text="Realistic 3D Chess Pieces · CC Attribution" Style="{StaticResource LinkSubtitleStyle}" />
+                </StackPanel>
+                <ui:SymbolIcon Grid.Column="2" Symbol="Open24" FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+            </Grid>
+        </Button>
+
+        <Button Style="{StaticResource LinkRowStyle}"
+                Tag="https://stockfishchess.org"
+                Click="LinkRow_Click"
+                ToolTip="https://stockfishchess.org">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource LinkIconTileStyle}">
+                    <ui:SymbolIcon Symbol="Bot24" FontSize="18" Foreground="{StaticResource ChessAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Moteur d'échecs" Style="{StaticResource LinkTitleStyle}" />
+                    <TextBlock Text="Stockfish · stockfishchess.org" Style="{StaticResource LinkSubtitleStyle}" />
+                </StackPanel>
+                <ui:SymbolIcon Grid.Column="2" Symbol="Open24" FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+            </Grid>
+        </Button>
+
+        <TextBlock x:Name="LinkErrorText"
+                   Margin="0,6,0,0"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   FontSize="12"
+                   Foreground="#E0B050"
+                   Visibility="Collapsed" />
+
+        <!-- ============ Pied ============ -->
+        <TextBlock Margin="0,14,0,0"
+                   HorizontalAlignment="Center"
+                   FontSize="12"
+                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                   Text="© 2026 Etienne Jacquemoud" />
+    </StackPanel>
+</UserControl>

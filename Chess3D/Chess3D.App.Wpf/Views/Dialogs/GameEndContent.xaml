@@ -1,0 +1,38 @@
+﻿<UserControl x:Class="Chess3D.App.Wpf.Views.Dialogs.GameEndContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            >
+
+    <StackPanel HorizontalAlignment="Center" Margin="0,4,0,4">
+        <Border x:Name="ResultBadge"
+                Width="72"
+                Height="72"
+                CornerRadius="36"
+                Background="{StaticResource ChessAccentSoftBrush}"
+                BorderBrush="{StaticResource ChessAccentBrush}"
+                BorderThickness="1"
+                HorizontalAlignment="Center">
+            <ContentControl x:Name="ResultIconHost"
+                            Focusable="False"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Foreground="{StaticResource ChessAccentBrush}" />
+        </Border>
+
+        <TextBlock x:Name="HeadlineText"
+                   Margin="0,16,0,0"
+                   FontSize="24"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center" />
+
+        <TextBlock x:Name="MessageText"
+                   Margin="0,6,0,0"
+                   FontSize="14"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>
